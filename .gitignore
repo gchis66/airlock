@@ -24,8 +24,11 @@ index.npz
 
 # ---- Private notes: never public ----
 # The spec and runbook describe Greg's learning plan; LEARNING.md is candid
-# by design; study/ holds the fully commented copies of the code.
+# by design; study/ holds the fully commented copies of the code; guide/ holds
+# the HTML study decks.
 SPEC.md
 RUNBOOK.md
 LEARNING.md
 study/
+guide/
+scratch/

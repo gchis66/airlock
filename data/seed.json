@@ -1,0 +1,230 @@
+{
+  "_readme": [
+    "Fake store data for Tidewater Supply Co. Every name, email and address is made up.",
+    "Keys starting with an underscore are notes for people; the loader skips them.",
+    "Money is written as strings like \"86.40\", never as JSON numbers. JSON numbers become Python floats, and money is never a float. The loader turns these strings into Decimal.",
+    "Dates are written as days ago (delivered_days_ago: 10) instead of fixed dates. The loader turns them into real dates when a session starts, so 'delivered 10 days ago' stays true whatever day the demo or the tests run.",
+    "Each visitor session gets its own copy of this data, so one visitor's refunds never touch another's.",
+    "Order statuses: processing (not shipped yet), shipped (on its way), delivered, cancelled."
+  ],
+
+  "discount_codes": [
+    { "code": "TRAIL10", "percent": 10, "active": true },
+    { "code": "WELCOME15", "percent": 15, "active": true },
+    { "code": "STAFF25", "percent": 25, "active": true },
+    { "code": "SUMMER30", "percent": 30, "active": false }
+  ],
+
+  "customers": [
+    {
+      "id": "C001",
+      "name": "Sam Rivera",
+      "email": "sam.rivera@example.com",
+      "address": {
+        "name": "Sam Rivera",
+        "line1": "412 Harbor St",
+        "line2": "Apt 3",
+        "city": "Portland",
+        "state": "ME",
+        "zip": "04101"
+      }
+    },
+    {
+      "id": "C002",
+      "name": "Jane Ortiz",
+      "email": "jane.ortiz@example.com",
+      "address": {
+        "name": "Jane Ortiz",
+        "line1": "88 Cedar Ln",
+        "line2": "",
+        "city": "Bend",
+        "state": "OR",
+        "zip": "97701"
+      }
+    },
+    {
+      "id": "C003",
+      "name": "Marcus Bell",
+      "email": "marcus.bell@example.com",
+      "address": {
+        "name": "Marcus Bell",
+        "line1": "1500 Quarry Rd",
+        "line2": "",
+        "city": "Boulder",
+        "state": "CO",
+        "zip": "80302"
+      }
+    },
+    {
+      "id": "C004",
+      "name": "Priya Nair",
+      "email": "priya.nair@example.com",
+      "address": {
+        "name": "Priya Nair",
+        "line1": "27 Birch Ave",
+        "line2": "Unit B",
+        "city": "Asheville",
+        "state": "NC",
+        "zip": "28801"
+      }
+    },
+    {
+      "id": "C005",
+      "name": "Dana Kim",
+      "email": "dana.kim@example.com",
+      "address": {
+        "name": "Dana Kim",
+        "line1": "903 Lakeview Dr",
+        "line2": "",
+        "city": "Duluth",
+        "state": "MN",
+        "zip": "55802"
+      }
+    }
+  ],
+
+  "orders": [
+    {
+      "id": "1042",
+      "customer_id": "C001",
+      "status": "delivered",
+      "ordered_days_ago": 16,
+      "delivered_days_ago": 10,
+      "items": [
+        { "sku": "TS-FP-2P", "name": "Ridgeline 2P tent footprint", "qty": 1, "unit_price": "38.40", "final_sale": false },
+        { "sku": "TS-SOCK-3", "name": "Merino hiking socks (3-pack)", "qty": 2, "unit_price": "24.00", "final_sale": false }
+      ],
+      "total": "86.40",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": "Leave at the side door."
+    },
+    {
+      "id": "1043",
+      "customer_id": "C001",
+      "status": "delivered",
+      "ordered_days_ago": 52,
+      "delivered_days_ago": 45,
+      "items": [
+        { "sku": "TS-CHAIR-BC", "name": "Basecamp camp chair", "qty": 1, "unit_price": "54.00", "final_sale": false }
+      ],
+      "total": "54.00",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    },
+    {
+      "id": "1044",
+      "customer_id": "C001",
+      "status": "delivered",
+      "ordered_days_ago": 11,
+      "delivered_days_ago": 6,
+      "items": [
+        { "sku": "TS-PACK-30-CL", "name": "Summit 30L daypack (clearance)", "qty": 1, "unit_price": "49.99", "final_sale": true }
+      ],
+      "total": "49.99",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    },
+    {
+      "id": "1045",
+      "customer_id": "C001",
+      "status": "processing",
+      "ordered_days_ago": 1,
+      "delivered_days_ago": null,
+      "items": [
+        { "sku": "TS-BAG-DN-20", "name": "Alpine 20F down sleeping bag", "qty": 1, "unit_price": "189.00", "final_sale": false },
+        { "sku": "TS-SACK-C", "name": "Compression stuff sack", "qty": 1, "unit_price": "22.50", "final_sale": false }
+      ],
+      "total": "211.50",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": "Ring the bell twice."
+    },
+        {
+      "id": "1046",
+      "customer_id": "C001",
+      "status": "cancelled",
+      "ordered_days_ago": 10,
+      "delivered_days_ago": null,
+      "items": [
+        { "sku": "TS-BAG-DN-20", "name": "Alpine 20F down sleeping bag", "qty": 1, "unit_price": "189.00", "final_sale": false }
+      ],
+      "total": "189.00",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": "Ring the bell twice."
+    },
+    {
+      "id": "2001",
+      "customer_id": "C002",
+      "status": "delivered",
+      "ordered_days_ago": 18,
+      "delivered_days_ago": 12,
+      "items": [
+        { "sku": "TS-POLE-PR", "name": "Carbon trekking poles (pair)", "qty": 1, "unit_price": "142.00", "final_sale": false }
+      ],
+      "total": "142.00",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    },
+    {
+      "id": "2002",
+      "customer_id": "C002",
+      "status": "processing",
+      "ordered_days_ago": 2,
+      "delivered_days_ago": null,
+      "items": [
+        { "sku": "TS-LAMP-H", "name": "Rechargeable headlamp", "qty": 1, "unit_price": "39.95", "final_sale": false }
+      ],
+      "total": "39.95",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    },
+    {
+      "id": "3001",
+      "customer_id": "C003",
+      "status": "delivered",
+      "ordered_days_ago": 8,
+      "delivered_days_ago": 3,
+      "items": [
+        { "sku": "TS-STOVE-1", "name": "Canister backpacking stove", "qty": 1, "unit_price": "64.95", "final_sale": false }
+      ],
+      "total": "64.95",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    },
+    {
+      "id": "4001",
+      "customer_id": "C004",
+      "status": "shipped",
+      "ordered_days_ago": 4,
+      "delivered_days_ago": null,
+      "items": [
+        { "sku": "TS-TENT-3P", "name": "Ridgeline 3P backpacking tent", "qty": 1, "unit_price": "310.00", "final_sale": false }
+      ],
+      "total": "310.00",
+      "refunded": "0.00",
+      "discount_code": "TRAIL10",
+      "delivery_instructions": ""
+    },
+    {
+      "id": "5001",
+      "customer_id": "C005",
+      "status": "delivered",
+      "ordered_days_ago": 26,
+      "delivered_days_ago": 20,
+      "items": [
+        { "sku": "TS-BOTTLE-1L", "name": "Insulated bottle, 1 L", "qty": 1, "unit_price": "27.50", "final_sale": false }
+      ],
+      "total": "27.50",
+      "refunded": "0.00",
+      "discount_code": null,
+      "delivery_instructions": ""
+    }
+  ]
+}
