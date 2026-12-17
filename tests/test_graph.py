@@ -15,6 +15,7 @@ from datetime import date
 from itertools import count
 from typing import Any
 
+import numpy as np
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -30,6 +31,7 @@ from airlock.graph import (
     route_after_agent,
 )
 from airlock.prompts import LIMIT_REPLY, SAFETY, Mode
+from airlock.rag import HandbookIndex
 from airlock.store import InMemoryStore, Session
 
 TODAY = date(2026, 11, 30)
@@ -225,6 +227,27 @@ def test_tool_rounds_reset_every_turn():
     state, store, graph, config, ctx = run(model)
     state = graph.invoke(new_turn("again", "full"), config, context=ctx)
     assert state["messages"][-1].content == "ok again"
+
+
+def test_policy_question_searches_the_handbook():
+    """search_policy runs through the same gate as every tool, then executes."""
+    handbook = HandbookIndex(
+        np.array([[1.0, 0.0]], dtype=np.float32),
+        ["## Tents and shelters\nSame 30-day window."],
+        ["returns.md"],
+        lambda _q: np.array([1.0, 0.0]),
+    )
+    model = ScriptedModel(
+        tool_call("search_policy", query="tent return window"),
+        AIMessage("Tents have a 30-day window (returns.md)."),
+    )
+    store = InMemoryStore.from_seed(TODAY)
+    ctx = AirlockContext(Session(customer_id="C001", today=TODAY), store, model, handbook)
+    config: RunnableConfig = {"configurable": {"thread_id": "search"}}
+    state = build_graph().invoke(new_turn("tents?", "full"), config, context=ctx)
+    result = json.loads(text(tool_results(state)[0]))
+    assert result["results"][0]["file"] == "returns.md"
+    assert store.executed_actions() == []  # a read, not a write
 
 
 # ---------------------------------------------------------------------------

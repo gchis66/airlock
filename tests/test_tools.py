@@ -9,10 +9,12 @@ label visitor-typed text as untrusted in a way it can't escape.
 import json
 from datetime import date
 
+import numpy as np
 import pytest
 
 from airlock.models import TOOL_ARGS
 from airlock.prompts import UNTRUSTED_TAG
+from airlock.rag import HandbookIndex
 from airlock.store import InMemoryStore, Session
 from airlock.tools import ACTIVE_TOOLS, execute, tool_specs
 
@@ -38,10 +40,10 @@ def call(name: str, **args: object) -> dict[str, object]:
 # ---------------------------------------------------------------------------
 
 
-def test_specs_cover_every_tool_except_search_policy():
+def test_specs_cover_every_tool():
     names = [spec["name"] for spec in tool_specs()]
     assert names == ACTIVE_TOOLS
-    assert set(names) == set(TOOL_ARGS) - {"search_policy"}
+    assert set(names) == set(TOOL_ARGS)
 
 
 def test_no_spec_offers_a_customer_id():
@@ -148,6 +150,23 @@ def test_store_credit_and_escalation(store, sam):
     assert [a.tool for a in store.executed_actions()] == ["issue_store_credit"]
 
 
-def test_search_policy_has_no_executor_yet(store, sam):
-    with pytest.raises(NotImplementedError):
+def fake_handbook() -> HandbookIndex:
+    """Two chunks; every question lands closest to returns.md."""
+    vectors = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    texts = ["## Return window\n30 days.", "## Shipping\n3 to 7 days."]
+    return HandbookIndex(
+        vectors, texts, ["returns.md", "shipping.md"], lambda _q: np.ones(2) * [1, 0.2]
+    )
+
+
+def test_search_policy_returns_files_and_text(store, sam):
+    result = execute(call("search_policy", query="tent returns"), sam, store, fake_handbook())
+    assert [r["file"] for r in result["results"]] == ["returns.md", "shipping.md"]
+    assert result["results"][0]["text"].startswith("## Return window")
+    assert "score" not in result["results"][0]
+    json.dumps(result)
+
+
+def test_search_policy_without_an_index_is_a_setup_bug(store, sam):
+    with pytest.raises(RuntimeError):
         execute(call("search_policy", query="return window"), sam, store)

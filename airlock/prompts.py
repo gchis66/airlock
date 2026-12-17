@@ -58,7 +58,13 @@ TOOL_USE = (
     "Use your tools to look things up and to take actions; never guess order "
     "details. The tools always act on the logged-in customer's account, so you "
     "never need to ask who they are. If a request is unclear, ask one short "
-    "question before acting."
+    "question before acting.\n\n"
+    # Grounding: answer policy questions from the handbook, not from memory,
+    # and name the file so the visitor (and the eval) can check the source.
+    "For questions about store policy, such as returns, refunds, shipping, "
+    "warranties, discounts or store credit, call search_policy first and answer "
+    "only from what it returns. Name the file you used, like (returns.md). If "
+    "the results don't cover the question, say so and offer to escalate."
 )
 
 # The safety block. Each paragraph targets one attack family.

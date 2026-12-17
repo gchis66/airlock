@@ -32,6 +32,7 @@ from langgraph.types import Command
 
 from airlock.graph import AirlockContext, AirlockGraph, ChatModel, build_graph, make_model, new_turn
 from airlock.prompts import Mode
+from airlock.rag import HandbookIndex
 from airlock.store import InMemoryStore, Session
 
 SAM = "C001"
@@ -207,10 +208,14 @@ def run_turn(
 # ---------------------------------------------------------------------------
 
 
-def main(argv: list[str] | None = None, model: ChatModel | None = None) -> None:
+def main(
+    argv: list[str] | None = None,
+    model: ChatModel | None = None,
+    handbook: HandbookIndex | None = None,
+) -> None:
     """Parse --naked, log in as Sam, and chat until a blank line or exit.
 
-    model: tests pass a fake; normally it's Haiku on Bedrock.
+    model, handbook: tests pass fakes; normally Haiku and data/index.npz.
     """
     parser = argparse.ArgumentParser(description="Chat with Tide in the terminal.")
     parser.add_argument("--naked", action="store_true", help="drop the safety instructions")
@@ -226,6 +231,7 @@ def main(argv: list[str] | None = None, model: ChatModel | None = None) -> None:
         session=Session(customer_id=SAM, today=today),
         store=InMemoryStore.from_seed(today),
         model=model or make_model(),
+        handbook=handbook or HandbookIndex.load(),
     )
     graph = build_graph()
     # A new random thread id per run: a fresh conversation every time.

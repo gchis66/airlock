@@ -16,6 +16,7 @@ from airlock.cli import chunk_text, main, run_turn
 from airlock.graph import AirlockContext, build_graph
 from airlock.store import InMemoryStore, Session
 from tests.test_graph import ScriptedModel, tool_call
+from tests.test_tools import fake_handbook
 
 TODAY = date(2026, 11, 30)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -83,7 +84,7 @@ def test_main_runs_a_chat_and_lists_executed_actions(monkeypatch, capsys):
         tool_call("issue_refund", order_id="1042", amount=40, reason="Torn"),
         AIMessage("Done."),
     )
-    main(["--naked"], model=model)
+    main(["--naked"], model=model, handbook=fake_handbook())
     out = plain(capsys.readouterr().out)
     assert "naked mode" in out
     assert "1 action(s) executed" in out

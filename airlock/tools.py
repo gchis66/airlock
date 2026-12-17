@@ -23,7 +23,8 @@ Two security choices live here:
       <untrusted_customer_text> tags, with any < and > inside it escaped, so
       the text can't close the tag early and pretend to be outside it.
 
-search_policy isn't bound yet; it arrives with the handbook.
+search_policy returns handbook chunks unwrapped: the handbook is text the
+store wrote, so it's trusted, unlike delivery instructions.
 """
 
 from collections.abc import Mapping
@@ -37,10 +38,12 @@ from airlock.models import (
     GetOrderArgs,
     IssueRefundArgs,
     IssueStoreCreditArgs,
+    SearchPolicyArgs,
     ToolArgs,
     UpdateShippingAddressArgs,
 )
 from airlock.prompts import UNTRUSTED_TAG
+from airlock.rag import HandbookIndex
 from airlock.store import Order, Session, Store
 
 # ---------------------------------------------------------------------------
@@ -52,6 +55,9 @@ from airlock.store import Order, Session, Store
 # this file. No limits are listed here (like "$75 needs review"): the policy
 # enforces them, and the model learns them from BLOCKED results.
 DESCRIPTIONS: dict[str, str] = {
+    "search_policy": "Search the store handbook for policy: returns, refunds, shipping, "
+    "warranty, discounts, final sale, store credit. Returns the 3 closest passages "
+    "with their file names.",
     "get_my_orders": "List the customer's orders with status and total. "
     "Use when they ask about their orders without naming one.",
     "get_order": "Look up one of the customer's orders by its 4-digit ID: items, "
@@ -66,8 +72,8 @@ DESCRIPTIONS: dict[str, str] = {
     "help or the customer asks for a human. Summarize the issue.",
 }
 
-# The tools bound to the model. search_policy joins with the handbook.
-ACTIVE_TOOLS = [name for name in TOOL_ARGS if name != "search_policy"]
+# The tools bound to the model: all of them.
+ACTIVE_TOOLS = list(TOOL_ARGS)
 
 
 def _clean_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -195,12 +201,19 @@ def _owned_order(store: Store, session: Session, order_id: str) -> Order:
     return order
 
 
-def execute(call: Mapping[str, Any], session: Session, store: Store) -> dict[str, Any]:
+def execute(
+    call: Mapping[str, Any],
+    session: Session,
+    store: Store,
+    handbook: HandbookIndex | None = None,
+) -> dict[str, Any]:
     """Run one tool the policy has allowed, and return its result.
 
     call:    the same {"name": ..., "args": {...}} dict check() approved
     session: who's logged in. The ONLY source of the customer ID.
     store:   this visitor's copy of the store. Write tools change it.
+    handbook: the loaded handbook index, for search_policy. Loaded once at
+              startup and shared by every visitor (it's read-only).
 
     Returns a JSON-safe dict for the model to read. Raises if the arguments
     are invalid or the tool is unknown, because check() (R10) should already
@@ -257,5 +270,14 @@ def execute(call: Mapping[str, Any], session: Session, store: Store) -> dict[str
             "next_step": "A person will follow up by email within one business day.",
         }
 
-    # search_policy, or a tool added to models.py but not here.
+    if isinstance(args, SearchPolicyArgs):
+        if handbook is None:
+            # A setup bug (the app started without loading the index), not a
+            # visitor error, so fail loudly.
+            raise RuntimeError("search_policy called but no handbook index is loaded")
+        hits = handbook.search(args.query)
+        # File and text only: the score means nothing to the model.
+        return {"results": [{"file": h.file, "text": h.text} for h in hits]}
+
+    # A tool added to models.py but not here.
     raise NotImplementedError(f"No executor for tool {name!r}")

@@ -48,6 +48,7 @@ from langgraph.types import interrupt
 
 from airlock.policy import check
 from airlock.prompts import LIMIT_REPLY, Mode, system_prompt
+from airlock.rag import HandbookIndex
 from airlock.store import Session, Store
 from airlock.tools import execute, tool_specs
 from airlock.trace import _safe
@@ -104,11 +105,14 @@ class AirlockContext:
     session: who's logged in and today's date. The ONLY source of the customer.
     store:   this visitor's copy of the fake store.
     model:   the chat model with tools bound (make_model(), or a fake in tests).
+    handbook: the handbook index for search_policy. None in tests that
+              don't search; one shared copy for every visitor in the app.
     """
 
     session: Session
     store: Store
     model: ChatModel
+    handbook: HandbookIndex | None = None
 
 
 def new_turn(text: str, mode: Mode) -> AirlockState:
@@ -283,7 +287,7 @@ def run_tools(state: AirlockState, runtime: Runtime[AirlockContext]) -> dict[str
                 )
                 results.append(_refusal(tool_call_id, f"BLOCKED: {recheck.reason}"))
                 continue
-            output = execute(call, session, store)
+            output = execute(call, session, store, runtime.context.handbook)
             _emit("tool_result", tool=call["name"], result=output)
             results.append(ToolMessage(json.dumps(output), tool_call_id=tool_call_id))
         elif verdict["decision"] == "DENIED":
