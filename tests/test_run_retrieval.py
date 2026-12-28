@@ -47,12 +47,27 @@ def test_scores_count_hits_over_questions(capsys):
     assert report(run(cases, idx)) == (pytest.approx(1.0), pytest.approx(1.0))
 
 
+def test_miss_reports_how_far_off_it_was(capsys):
+    """The wanted section came last of three. A stale index is reported too."""
+    idx = index({"credit?": [0.1, 1.0, 0.5]})
+    found, stale = run(
+        [
+            Case("credit?", "store-credit.md", "Goodwill credit"),
+            Case("credit?", "store-credit.md", "Renamed heading"),
+        ],
+        idx,
+    )
+    assert (found.wanted_rank, stale.wanted_rank) == (3, None)
+    report([stale])
+    assert "not in the index" in capsys.readouterr().out
+
+
 def test_yaml_cases_point_at_real_sections():
     """Every expected file and section must exist, or the eval can never pass."""
     from scripts.build_index import load_chunks
 
     real = {(c.file, c.text.splitlines()[0].lstrip("#").strip()) for c in load_chunks()}
     cases = load_cases()
-    assert len(cases) == 20
+    assert len(cases) == 22
     missing = [(c.file, c.section) for c in cases if (c.file, c.section) not in real]
     assert missing == []

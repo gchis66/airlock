@@ -21,6 +21,8 @@ htmlcov/
 # ---- Build outputs ----
 # The handbook index is rebuilt in CI at deploy time.
 index.npz
+# Eval runs of one suite or one case. Full runs go to latest.json.
+evals/results/partial.json
 
 # ---- Private notes: never public ----
 # The spec and runbook describe Greg's learning plan; LEARNING.md is candid

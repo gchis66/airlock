@@ -10,7 +10,7 @@ A refund can be for part of an order or the whole order, but never more than wha
 Refunds are issued within 1 business day of approval. Your bank may take 3 to 5 business days to show the credit on your statement.
 
 ## Larger refunds
-Refunds over $75 are reviewed by a person on our support team before they are issued. Most reviews finish within one business day. Refunds of $75 or less can be issued right away.
+Once refunds on an order total more than $75, a person on our support team reviews the refund before it is issued. Earlier refunds on the same order count toward the $75. Most reviews finish within one business day. Refunds that keep the order's total at $75 or less can be issued right away.
 
 ## Orders that haven't arrived yet
 Refunds are only available after an order has been delivered. If your order is still processing and you no longer want it, ask about cancelling it instead.

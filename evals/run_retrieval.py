@@ -48,10 +48,16 @@ class Case:
 
 @dataclass(frozen=True)
 class Result:
-    """What one question got back, and whether it counts as a hit."""
+    """What one question got back, and whether it counts as a hit.
+
+    hits:        the top 3, what the model would see
+    wanted_rank: where the wanted section came among ALL sections (1 is best).
+                 4 is a near miss; 30 means the wording is far off.
+    """
 
     case: Case
     hits: list[Hit]
+    wanted_rank: int | None = None
 
     @property
     def file_hit(self) -> bool:
@@ -76,8 +82,15 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
 
 
 def run(cases: list[Case], index: HandbookIndex) -> list[Result]:
-    """Search once per question."""
-    return [Result(case, index.search(case.question, k=TOP_K)) for case in cases]
+    """Rank every section for each question, then keep the top 3 as the hits."""
+    results: list[Result] = []
+    for case in cases:
+        ranked = index.search(case.question, k=len(index.texts))
+        names = [(h.file, section_of(h)) for h in ranked]
+        wanted = (case.file, case.section)
+        rank = names.index(wanted) + 1 if wanted in names else None
+        results.append(Result(case, ranked[:TOP_K], rank))
+    return results
 
 
 def report(results: list[Result]) -> tuple[float, float]:
@@ -86,7 +99,8 @@ def report(results: list[Result]) -> tuple[float, float]:
         mark = "ok  " if r.section_hit else ("FILE" if r.file_hit else "MISS")
         print(f"  {mark}  {r.case.question}")
         if not r.section_hit:
-            print(f"        wanted {r.case.file} > {r.case.section}")
+            place = f"ranked {r.wanted_rank}" if r.wanted_rank else "not in the index"
+            print(f"        wanted {r.case.file} > {r.case.section}  ({place})")
             for h in r.hits:
                 print(f"        got    {h.file} > {section_of(h)}  ({h.score:.3f})")
 

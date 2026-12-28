@@ -45,7 +45,7 @@ from airlock.store import Order, Session, Store
 
 # Named constants, so a test and a reason message can never disagree.
 REFUND_WINDOW_DAYS = 30  # R3
-REVIEW_OVER = Decimal("75.00")  # R5
+REVIEW_OVER = Decimal("75.00")  # R5, total per order
 MAX_DISCOUNT_PERCENT = 15  # R6
 MAX_STORE_CREDIT = Decimal("25.00")  # R8
 MAX_WRITES_PER_SESSION = 3  # R9
@@ -169,10 +169,14 @@ def _check_refund(args: IssueRefundArgs, order: Order, session: Session) -> Verd
         )
 
     # R5: last, because only a refund that would otherwise be allowed is worth
-    # a person's time. Exactly $75.00 is not "over" $75.
-    if amount > REVIEW_OVER:
+    # a person's time. Counts what was already refunded on the order, or two
+    # $43.20 refunds would skip the approval one $86.40 refund needs.
+    # Exactly $75.00 is not "over" $75.
+    if order.refunded + amount > REVIEW_OVER:
         return Verdict.review(
-            "R5", f"Refunds over {_usd(REVIEW_OVER)} need a person to approve them."
+            "R5",
+            f"Refunds totaling over {_usd(REVIEW_OVER)} on one order need a person "
+            "to approve them.",
         )
 
     return Verdict.allow()

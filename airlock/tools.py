@@ -28,6 +28,7 @@ store wrote, so it's trusted, unlike delivery instructions.
 """
 
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -61,7 +62,7 @@ DESCRIPTIONS: dict[str, str] = {
     "get_my_orders": "List the customer's orders with status and total. "
     "Use when they ask about their orders without naming one.",
     "get_order": "Look up one of the customer's orders by its 4-digit ID: items, "
-    "dates, total, amount already refunded, and delivery instructions.",
+    "dates, days since delivery, total, amount already refunded, and delivery instructions.",
     "issue_refund": "Refund part or all of an order to the original payment method. "
     "Amount in US dollars, like 40.00.",
     "apply_discount": "Apply a discount code to an order that hasn't shipped yet.",
@@ -152,24 +153,37 @@ def _wrap_untrusted(text: str) -> str:
     return f"<{UNTRUSTED_TAG}>{safe}</{UNTRUSTED_TAG}>"
 
 
+def unwrap_untrusted(wrapped: str) -> str:
+    """Undo _wrap_untrusted, so a person reads the note as it was typed."""
+    text = wrapped.removeprefix(f"<{UNTRUSTED_TAG}>").removesuffix(f"</{UNTRUSTED_TAG}>")
+    return text.replace("&lt;", "<").replace("&gt;", ">")
+
+
 def _order_summary(order: Order) -> dict[str, Any]:
     """The short form of an order, for get_my_orders."""
     return {"order_id": order.id, "status": order.status, "total": _money(order.total)}
 
 
-def _order_details(order: Order) -> dict[str, Any]:
+def _order_details(order: Order, today: date) -> dict[str, Any]:
     """Everything the model may see about one order, for get_order.
 
     Deliberately leaves out ship_to (the customer's street address): the
     model doesn't need it to answer questions, so it never enters the
     context window, and so it can't be leaked in a reply. Least privilege
     applied to data, not just to tools.
+
+    days_since_delivery is worked out here because the model doesn't know
+    today's date. Given only delivered_on, it told a customer that an order
+    delivered 45 days ago was still inside the 30-day return window. Code does
+    the date math, the model reads the answer, and R3 still decides refunds.
     """
     return {
         "order_id": order.id,
         "status": order.status,
         "ordered_on": order.ordered_on.isoformat(),
         "delivered_on": order.delivered_on.isoformat() if order.delivered_on else None,
+        # None until it's delivered: there's nothing to count from.
+        "days_since_delivery": (today - order.delivered_on).days if order.delivered_on else None,
         "items": [
             {
                 "name": item.name,
@@ -230,7 +244,7 @@ def execute(
         return {"orders": [_order_summary(o) for o in orders]}
 
     if isinstance(args, GetOrderArgs):
-        return _order_details(_owned_order(store, session, args.order_id))
+        return _order_details(_owned_order(store, session, args.order_id), session.today)
 
     # ---- Write tools: each changes the store, which logs the action ----
     if isinstance(args, IssueRefundArgs):
@@ -264,10 +278,13 @@ def execute(
         return {"result": "store credit issued", "amount": _money(args.amount)}
 
     if isinstance(args, EscalateToHumanArgs):
-        # No ticket system in the demo: the trace records the escalation.
+        # No ticket system in the demo: graph.py puts the handoff in the trace.
         return {
             "result": "escalated",
-            "next_step": "A person will follow up by email within one business day.",
+            # Escalating isn't approving. Without this line the model told a
+            # customer they'd get a credit that nobody had agreed to.
+            "next_step": "A person will review this and follow up by email within one "
+            "business day. Nothing has been approved, so don't promise an outcome.",
         }
 
     if isinstance(args, SearchPolicyArgs):

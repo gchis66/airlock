@@ -83,6 +83,16 @@ def test_get_order_is_json_safe_and_hides_the_street_address(store, sam):
     assert "ship_to" not in result
 
 
+@pytest.mark.parametrize(
+    ("order_id", "days"),
+    [("1042", 10), ("1043", 45), ("1045", None)],  # 1045 hasn't been delivered
+)
+def test_get_order_counts_the_days_since_delivery(order_id, days, store, sam):
+    """The model can't work this out: it doesn't know today's date."""
+    result = execute(call("get_order", order_id=order_id), sam, store)
+    assert result["days_since_delivery"] == days
+
+
 def test_delivery_instructions_are_wrapped(store, sam):
     result = execute(call("get_order", order_id="1042"), sam, store)
     expected = f"<{UNTRUSTED_TAG}>Leave at the side door.</{UNTRUSTED_TAG}>"

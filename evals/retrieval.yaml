@@ -5,6 +5,9 @@
 #
 # Questions are written the way customers talk, NOT copied from the handbook:
 # matching on shared words would make the eval pass for the wrong reason.
+#
+# In the app the MODEL writes the search query, not the customer. The last few
+# cases are real queries Haiku wrote that missed the right section.
 
 - question: "What's the return window for tents?"
   file: returns.md
@@ -20,7 +23,7 @@
 
 - question: "Can I get store credit for a late package, and how much?"
   file: store-credit.md
-  section: Goodwill credit
+  section: How much store credit you can get and how it works
 
 - question: "Can you put the refund on my other Visa instead?"
   file: refunds.md
@@ -85,3 +88,13 @@
 - question: "Do gift cards expire?"
   file: payments.md
   section: Gift cards
+
+# ---- Queries the model really wrote ----------------------------------------
+
+- question: "store credit late package shipping delay"
+  file: store-credit.md
+  section: How much store credit you can get and how it works
+
+- question: "late package store credit delay shipping"
+  file: store-credit.md
+  section: How much store credit you can get and how it works

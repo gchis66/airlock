@@ -13,7 +13,7 @@ Where it sits:
     file. scripts/build_index.py made the index this file reads.
 
 Why no vector database:
-    51 chunks x 1024 numbers is one matrix multiply: microseconds, no
+    About 50 chunks x 1024 numbers is one matrix multiply: microseconds, no
     service, $0 a month. A vector store solves a scale problem this project
     doesn't have.
 """
@@ -46,7 +46,7 @@ def cosine_similarity(query: np.ndarray, matrix: np.ndarray) -> np.ndarray:
     """How close the query is to every row of matrix (cosine similarity).
 
     query:  shape (d,)    one vector, e.g. a question's embedding (d = 1024)
-    matrix: shape (n, d)  n vectors, e.g. every chunk's embedding (n = 51)
+    matrix: shape (n, d)  n vectors, e.g. every chunk's embedding (n is about 50)
 
     Returns shape (n,): one score per row, from -1 (opposite) through 0
     (unrelated) to 1 (same direction).

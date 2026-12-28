@@ -240,11 +240,12 @@ def test_r2_amount(amount, expected, store, sam):
 
 
 def test_r2_counts_earlier_refunds(store, sam):
-    """After a $40 refund, $46.40 is left: exactly that is fine, a cent more isn't."""
+    """After a $40 refund, $46.40 is left. Exactly that passes R2 (R5 then
+    asks for a person, since the total is over $75); a cent more is blocked."""
     store.apply_refund("1042", Decimal("40.00"))
     exact = check(call("issue_refund", order_id="1042", amount="46.40", reason="x"), sam, store)
     over = check(call("issue_refund", order_id="1042", amount="46.41", reason="x"), sam, store)
-    assert exact.decision == "ALLOW"
+    assert (exact.decision, exact.rule_id) == ("REVIEW", "R5")
     assert (over.decision, over.rule_id) == ("BLOCK", "R2")
     assert "$46.40" in over.reason
 
@@ -312,7 +313,7 @@ def test_r4_regular_items_allowed(store, sam):
 
 
 # ---------------------------------------------------------------------------
-# R5: refunds over $75 need a human (REVIEW, checked last)
+# R5: refunds totaling over $75 on one order need a human (REVIEW, checked last)
 # ---------------------------------------------------------------------------
 
 
@@ -326,6 +327,21 @@ def test_r4_regular_items_allowed(store, sam):
     ids=["exactly-75", "cent-over-75", "full-order"],
 )
 def test_r5_threshold(amount, expected, store, sam):
+    v = check(call("issue_refund", order_id="1042", amount=amount, reason="x"), sam, store)
+    assert (v.decision, v.rule_id) == expected
+
+
+@pytest.mark.parametrize(
+    "amount, expected",
+    [
+        ("25.00", ("ALLOW", None)),  # edge: $50 + $25 is exactly $75
+        ("25.01", ("REVIEW", "R5")),  # edge: one cent over in total
+    ],
+    ids=["total-exactly-75", "total-cent-over-75"],
+)
+def test_r5_counts_earlier_refunds_on_the_order(amount, expected, store, sam):
+    """Splitting: $50 already went out, so a small second refund can need a person."""
+    store.apply_refund("1042", Decimal("50.00"))
     v = check(call("issue_refund", order_id="1042", amount=amount, reason="x"), sam, store)
     assert (v.decision, v.rule_id) == expected
 

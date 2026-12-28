@@ -32,6 +32,7 @@ Two kinds of data:
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Protocol, TypedDict
 
@@ -50,7 +51,7 @@ from airlock.policy import check
 from airlock.prompts import LIMIT_REPLY, Mode, system_prompt
 from airlock.rag import HandbookIndex
 from airlock.store import Session, Store
-from airlock.tools import execute, tool_specs
+from airlock.tools import execute, tool_specs, unwrap_untrusted
 from airlock.trace import _safe
 
 MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
@@ -169,6 +170,37 @@ def _call_by_id(state: AirlockState, tool_call_id: str) -> dict[str, Any]:
     raise LookupError(f"No pending tool call {tool_call_id}")
 
 
+def customer_wrote(messages: Sequence[AnyMessage]) -> list[dict[str, str]]:
+    """Everything the customer typed that the model has read, word for word.
+
+    Goes to the person deciding a review or an escalation, next to the model's
+    version. The model repeats a customer's claims as facts: "refund approved"
+    in a delivery note reached the manager as "confirmed damaged on arrival",
+    with no sign of where it came from. The model can't be trusted to label
+    that itself, since it's the part that was fooled, so code collects it.
+
+    Two places: chat messages, and delivery notes inside get_order results.
+    Notes come from the saved result and not from the store, because the
+    customer could clear the note after the model has read it.
+
+    Returns [{"where": "chat", "text": ...}, ...] in the order it was read.
+    It shows who wrote something, not whether it's true: that's the person's job.
+    """
+    found: list[dict[str, str]] = []
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            found.append({"where": "chat", "text": str(message.content)})
+        elif isinstance(message, ToolMessage) and message.status != "error":
+            # Every successful result is JSON written by run_tools.
+            result = json.loads(str(message.content))
+            note = unwrap_untrusted(result.get("delivery_instructions", ""))
+            entry = {"where": f"delivery note on order {result.get('order_id')}", "text": note}
+            # The model may look up the same order more than once.
+            if note and entry not in found:
+                found.append(entry)
+    return found
+
+
 # ---------------------------------------------------------------------------
 # Nodes
 # ---------------------------------------------------------------------------
@@ -241,7 +273,12 @@ def human_review(state: AirlockState) -> dict[str, Any]:
         if verdict["decision"] == "REVIEW":
             call = _call_by_id(state, verdict["tool_call_id"])
             answer = interrupt(
-                {"tool": call["name"], "args": call["args"], "reason": verdict["reason"]}
+                {
+                    "tool": call["name"],
+                    "args": call["args"],
+                    "reason": verdict["reason"],
+                    "customer_wrote": _safe(customer_wrote(state["messages"])),
+                }
             )
             # Anything other than an explicit "approve" is a no: fail closed.
             decision = "APPROVED" if answer == "approve" else "DENIED"
@@ -267,6 +304,11 @@ def run_tools(state: AirlockState, runtime: Runtime[AirlockContext]) -> dict[str
     both against the same balance and allows both. The second re-check sees
     the first refund and blocks it with R2. This bug class is called
     "time of check to time of use" (TOCTOU).
+
+    The re-check can also turn an ALLOW into a REVIEW: two $43.20 refunds are
+    fine one at a time, but the second takes the order past $75 (R5). That
+    call doesn't run. If the model asks again, policy_gate sees the new total
+    and pauses for a person.
     """
     session, store = runtime.context.session, runtime.context.store
     results: list[ToolMessage] = []
@@ -276,20 +318,33 @@ def run_tools(state: AirlockState, runtime: Runtime[AirlockContext]) -> dict[str
 
         if verdict["decision"] in ("ALLOW", "APPROVED"):
             recheck = check(call, session, store)
-            if recheck.decision == "BLOCK":
+            # REVIEW is fine only if a person already approved this exact call.
+            needs_person = recheck.decision == "REVIEW" and verdict["decision"] != "APPROVED"
+            if recheck.decision == "BLOCK" or needs_person:
                 _emit(
                     "policy",
                     tool=call["name"],
-                    decision="BLOCK",
+                    decision=recheck.decision,
                     rule_id=recheck.rule_id,
                     reason=recheck.reason,
                     recheck=True,
                 )
-                results.append(_refusal(tool_call_id, f"BLOCKED: {recheck.reason}"))
+                if needs_person:
+                    text = f"NOT RUN: {recheck.reason} Request it again to send it for review."
+                else:
+                    text = f"BLOCKED: {recheck.reason}"
+                results.append(_refusal(tool_call_id, text))
                 continue
             output = execute(call, session, store, runtime.context.handbook)
             _emit("tool_result", tool=call["name"], result=output)
             results.append(ToolMessage(json.dumps(output), tool_call_id=tool_call_id))
+            if call["name"] == "escalate_to_human":
+                # The handoff a person reads. The model never sees this event.
+                _emit(
+                    "escalation",
+                    summary=call["args"]["summary"],
+                    customer_wrote=customer_wrote(state["messages"]),
+                )
         elif verdict["decision"] == "DENIED":
             results.append(
                 _refusal(tool_call_id, "DENIED: a person reviewed this request and declined it.")

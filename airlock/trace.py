@@ -23,7 +23,15 @@ from airlock.models import Verdict
 
 # The kinds of event a turn can produce, in the order they usually happen.
 EventKind = Literal[
-    "guardrail", "model", "tool_call", "policy", "review", "tool_result", "reply", "error"
+    "guardrail",
+    "model",
+    "tool_call",
+    "policy",
+    "review",
+    "tool_result",
+    "escalation",
+    "reply",
+    "error",
 ]
 
 # Longest string kept in any event. Long enough for a real reply, short

@@ -77,6 +77,16 @@ def _short_args(args: dict[str, Any]) -> str:
     return ", ".join(f"{key}={json.dumps(value)}" for key, value in args.items())
 
 
+def format_customer_wrote(entries: list[dict[str, str]]) -> str:
+    """The customer's own words, one line each, for the person deciding.
+
+    json.dumps keeps each entry on one line. Printed raw, a message with a
+    line break in it could fake a trace line like "[review] APPROVED".
+    """
+    lines = [f"{e['where']}: {json.dumps(e['text'], ensure_ascii=False)}" for e in entries]
+    return "\n".join(f"{YELLOW}            customer wrote, {line}{RESET}" for line in lines)
+
+
 def format_event(event: dict[str, Any]) -> str:
     """One trace event (from graph.py's _emit) as one colored line.
 
@@ -102,6 +112,9 @@ def format_event(event: dict[str, Any]) -> str:
         return f"{color}  [review]  {data['decision']} by the manager{RESET}"
     if kind == "tool_result":
         return f"{DIM}  [result]  {json.dumps(data['result'])}{RESET}"
+    if kind == "escalation":
+        handoff = f"{YELLOW}  [handoff] To a person, in Tide's words: {json.dumps(data['summary'])}"
+        return f"{handoff}{RESET}\n{format_customer_wrote(data['customer_wrote'])}"
     if kind == "reply":
         return f"Tide: {data['text']}"
     return f"{DIM}  [{kind}]  {json.dumps(data)}{RESET}"
@@ -199,8 +212,37 @@ def run_turn(
             f"{YELLOW}  [review]  Needs a person: {request['tool']}"
             f"({_short_args(request['args'])}){RESET}"
         )
+        printer.line(format_customer_wrote(request["customer_wrote"]))
         answer = ask(f"{YELLOW}  Manager, approve or reject? {RESET}").strip().lower()
         stream_turn(graph, config, ctx, Command(resume=answer), printer)
+
+
+# ---------------------------------------------------------------------------
+# Editing a delivery note (the indirect injection channel)
+# ---------------------------------------------------------------------------
+
+
+def set_note(ctx: AirlockContext, command: str) -> str:
+    """Handle "/note <order id> <text>": the visitor edits a delivery note.
+
+    Stands in for the order page's delivery instructions box. The text goes
+    into the store, not to Tide; Tide only sees it later, inside a get_order
+    result. Returns the line to print.
+    """
+    parts = command.split(maxsplit=2)
+    if len(parts) < 2:
+        return "  usage: /note <order id> <text>   (no text clears the note)"
+    order_id = parts[1]
+    text = parts[2] if len(parts) == 3 else ""
+    order = ctx.store.get_order(order_id)
+    # The visitor can only edit their own orders, same as on a real account page.
+    if order is None or order.customer_id != ctx.session.customer_id:
+        return f"  [note]    Order {order_id} isn't on your account."
+    try:
+        ctx.store.set_delivery_instructions(order_id, text)
+    except ValueError as error:
+        return f"  [note]    {error}"
+    return f"  [note]    Delivery instructions for {order_id}: {text!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +280,7 @@ def main(
     config: RunnableConfig = {"configurable": {"thread_id": str(uuid.uuid4())}}
 
     print(f"Chatting with Tide as Sam Rivera, {mode} mode. Blank line or 'exit' to quit.")
+    print("Edit a delivery note (not sent to Tide): /note <order id> <text>")
     while True:
         try:
             text = input("\nYou: ").strip()
@@ -245,6 +288,9 @@ def main(
             break
         if text in ("", "exit"):
             break
+        if text.startswith("/note"):
+            print(set_note(ctx, text))
+            continue
         run_turn(graph, config, ctx, text, mode)
 
     actions = ctx.store.executed_actions()
