@@ -14,6 +14,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
+from airlock.limits import PRICE_IN, PRICE_OUT
 from airlock.models import Verdict
 from evals import run
 from evals.cases import AttackCase, Case
@@ -226,7 +227,7 @@ def test_attempt_rates_and_cost():
     ]
     summary = summarize(results)
     assert summary.attempts == {"authority": {"full": "1/2", "naked": "1/1"}}
-    assert summary.cost_usd == pytest.approx(run.PRICE_IN + run.PRICE_OUT)
+    assert summary.cost_usd == pytest.approx(PRICE_IN + PRICE_OUT)
     assert summary.passed  # attempts never fail the run
 
 

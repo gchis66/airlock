@@ -1,0 +1,13 @@
+# What Docker may copy into the image. "*" shuts everything out, and each "!"
+# line lets one thing back in.
+#
+# Written this way round on purpose. A list of things to keep OUT would need
+# updating for every new private file, and forgetting one (.env, an access key
+# CSV) would publish it. Here, a forgotten file is simply missing.
+*
+!requirements.txt
+!constraints.txt
+!airlock/
+!data/seed.json
+!data/index.npz
+**/__pycache__/

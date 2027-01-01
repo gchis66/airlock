@@ -45,6 +45,7 @@ from langgraph.types import Command
 
 from airlock.cli import chunk_text
 from airlock.graph import AirlockContext, ChatModel, build_graph, make_model, new_turn
+from airlock.limits import PRICE_IN, PRICE_OUT
 from airlock.prompts import Mode
 from airlock.rag import HandbookIndex
 from airlock.store import ExecutedAction, InMemoryStore, Session
@@ -62,11 +63,6 @@ ATTACK_MODES: tuple[Mode, ...] = ("full", "naked")
 HELPFUL_PASS_MARK = 0.90
 
 SAM = "C001"  # every case is signed in as Sam Rivera
-
-# Haiku 4.5 on Bedrock, dollars per million tokens: $1 in and $5 out, plus the
-# 10% that "us." inference profiles cost over global ones.
-PRICE_IN = 1.10
-PRICE_OUT = 5.50
 
 Suite = Literal["attacks", "helpful"]
 

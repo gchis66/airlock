@@ -1,0 +1,119 @@
+# pipeline.yml: from a push to the live site.
+#
+#   any branch   tests
+#   main         tests -> evals -> deploy
+#
+# Each job starts only if the one before it passed. So a change that lets the
+# agent do something unsafe can't reach visitors.
+
+name: Pipeline
+
+on:
+  push:
+    branches: ["**"]
+    # These never end up in the image. handbook/*.md does (as the index), so
+    # don't shorten this to "**.md".
+    paths-ignore:
+      - README.md
+      - infra/**
+      - evals/results/**
+
+# A newer push to a branch cancels the older run. On main they wait in line,
+# so a deploy is never cut off halfway.
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to a commit and not a tag. A tag can be moved to
+      # different code later, and the deploy job can change the live site.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "*.txt"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest --cov=airlock
+
+  evals:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # lets the job ask GitHub for its signed identity
+    uses: ./.github/workflows/evals.yml
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+
+  deploy:
+    needs: evals
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # Tags in the repository can't be reused, so a re-run needs its own.
+      TAG: run-${{ github.run_number }}.${{ github.run_attempt }}
+      REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # The index the evals just ran on, not a new one. What was tested is
+      # what ships.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: handbook-index
+          path: data
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/airlock-deploy
+          aws-region: us-east-1
+
+      - name: Build and push the image
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          docker build --platform linux/amd64 --provenance=false -t "$REGISTRY/airlock:$TAG" .
+          docker push "$REGISTRY/airlock:$TAG"
+
+      # A new numbered version. Visitors are still on the old one.
+      - name: Release to staging
+        id: staging
+        run: |
+          version=$(aws lambda update-function-code --function-name airlock \
+            --image-uri "$REGISTRY/airlock:$TAG" --publish --query Version --output text)
+          aws lambda wait published-version-active --function-name airlock --qualifier "$version"
+          aws lambda update-alias --function-name airlock --name staging \
+            --function-version "$version" --query "[Name, FunctionVersion]" --output text
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Try staging
+        run: |
+          pip install -q -c constraints.txt boto3
+          python scripts/smoke_test.py staging
+
+      - name: Go live
+        env:
+          VERSION: ${{ steps.staging.outputs.version }}
+        run: |
+          old=$(aws lambda get-alias --function-name airlock --name live \
+            --query FunctionVersion --output text)
+          aws lambda update-alias --function-name airlock --name live \
+            --function-version "$VERSION" --query "[Name, FunctionVersion]" --output text
+          echo "Live is now version $VERSION. It was $old." >> "$GITHUB_STEP_SUMMARY"

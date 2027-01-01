@@ -112,6 +112,13 @@ class ExecutedAction:
     args: dict[str, object]
 
 
+class StoreConflict(Exception):
+    """Another request changed this session first, so a write was refused.
+
+    Only a shared store (DynamoDB) can raise this. run_tools catches it.
+    """
+
+
 # ---------------------------------------------------------------------------
 # The interface every store implements
 # ---------------------------------------------------------------------------
@@ -281,7 +288,16 @@ class InMemoryStore:
                 f"Delivery instructions are limited to {MAX_DELIVERY_NOTE} characters."
             )
         self._orders[order_id].delivery_instructions = text
+        self._save()
 
     def _log(self, tool: str, **args: object) -> None:
-        """Append one executed write action to the session log."""
+        """Append one executed write action to the session log, then save.
+
+        Every write above calls this last, so a new write method can't forget
+        to save.
+        """
         self._actions.append(ExecutedAction(tool=tool, args=args))
+        self._save()
+
+    def _save(self) -> None:
+        """Nothing to do in memory. DynamoStore overrides this."""

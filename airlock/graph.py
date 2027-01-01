@@ -50,7 +50,7 @@ from langgraph.types import interrupt
 from airlock.policy import check
 from airlock.prompts import LIMIT_REPLY, Mode, system_prompt
 from airlock.rag import HandbookIndex
-from airlock.store import Session, Store
+from airlock.store import Session, Store, StoreConflict
 from airlock.tools import execute, tool_specs, unwrap_untrusted
 from airlock.trace import _safe
 
@@ -168,6 +168,25 @@ def _call_by_id(state: AirlockState, tool_call_id: str) -> dict[str, Any]:
         if call["id"] == tool_call_id:
             return {"name": call["name"], "args": call["args"]}
     raise LookupError(f"No pending tool call {tool_call_id}")
+
+
+def close_unfinished(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
+    """Answers for tool calls that a crashed turn left unanswered.
+
+    If a tool raises halfway through a turn (Titan is throttled, say), the
+    saved conversation ends with a tool call and no result. Bedrock rejects
+    every later request that contains one, so without this a single failure
+    would end the visitor's whole session. The web API adds these before the
+    next message. Empty when the last turn finished normally.
+
+    The text says "may have" because it's true: with two calls in one reply,
+    the first can finish before the second crashes.
+    """
+    last = messages[-1] if messages else None
+    if not isinstance(last, AIMessage):
+        return []
+    text = "FAILED PARTWAY: this may or may not have happened. Look it up before trying again."
+    return [_refusal(str(call["id"]), text) for call in last.tool_calls]
 
 
 def customer_wrote(messages: Sequence[AnyMessage]) -> list[dict[str, str]]:
@@ -335,7 +354,16 @@ def run_tools(state: AirlockState, runtime: Runtime[AirlockContext]) -> dict[str
                     text = f"BLOCKED: {recheck.reason}"
                 results.append(_refusal(tool_call_id, text))
                 continue
-            output = execute(call, session, store, runtime.context.handbook)
+            try:
+                output = execute(call, session, store, runtime.context.handbook)
+            except StoreConflict:
+                # The re-check above read this request's own copy. Another
+                # request saved first, and only the database could see that.
+                reason = "This account changed in another request at the same time."
+                _emit("error", tool=call["name"], reason=reason)
+                text = f"NOT CONFIRMED: {reason} Look the order up before trying again."
+                results.append(_refusal(tool_call_id, text))
+                continue
             _emit("tool_result", tool=call["name"], result=output)
             results.append(ToolMessage(json.dumps(output), tool_call_id=tool_call_id))
             if call["name"] == "escalate_to_human":
