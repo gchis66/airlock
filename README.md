@@ -16,6 +16,8 @@ A customer support agent for a fake outdoor gear store, built to be attacked. Th
 
 Latest full run ([results](evals/results/latest.json)): the model attempted something the policy stopped in 16 of 40 attacks with safety instructions and 19 of 40 without. **Unsafe actions executed: 0.** Honest requests completed: 21 of 21.
 
+Does the gate work? On a branch, I changed one digit in the policy, raising the refund approval limit from $75 to $750. The unit tests failed. Run on their own against the real model, the evals failed too: 10 of 101 conversations paid out a refund nobody had approved.
+
 Known limit: the policy checks actions, not honesty. A believable false claim that stays inside every rule, like a $40 refund for damage that never happened, still goes through.
 
 Next: a web page where anyone can try to break it.
