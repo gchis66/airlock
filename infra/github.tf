@@ -62,9 +62,11 @@ resource "aws_iam_role" "github" {
 # ---------------------------------------------------------------------------
 
 data "aws_iam_policy_document" "evals" {
+  # Not the live app's action: the evals wait for whole replies, so they need
+  # InvokeModel. The app streams, and needs InvokeModelWithResponseStream.
   statement {
     sid       = "Haiku"
-    actions   = ["bedrock:InvokeModelWithResponseStream"]
+    actions   = ["bedrock:InvokeModel"]
     resources = local.haiku_arns
   }
 
